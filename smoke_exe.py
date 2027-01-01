@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory() as data_dir:
         with urllib.request.urlopen(url, timeout=10) as response:
             html = response.read().decode("utf-8")
         assert "India Social Watch" in html
+        assert "বাংলা" in html and "অসমীয়া" in html and "X public topic counts" in html
         token = re.search(r'const NONCE="([^"]+)"', html).group(1)
         def api(path, body=None):
             headers = {"X-ISW-Token": token}
@@ -47,10 +48,10 @@ with tempfile.TemporaryDirectory() as data_dir:
             if not state["monitor"]["running"]:
                 break
             time.sleep(.2)
-        assert state["total"] == 6, state
+        assert state["total"] == 12, state
         api("api/shutdown", {})
         assert proc.wait(timeout=20) == 0
-        print("Packaged-app smoke test passed: local HTTP dashboard, synthetic scan, SQLite and graceful shutdown.")
+        print("Packaged-app smoke test passed: multilingual local dashboard, 12 synthetic matches, SQLite and graceful shutdown.")
     finally:
         if proc.poll() is None:
             proc.terminate()

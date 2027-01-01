@@ -64,14 +64,14 @@ class AppTests(unittest.TestCase):
         m=isw.Monitor(self.store)
         m.start("demo",False); m.worker.join(3)
         self.assertFalse(m.snapshot()["running"])
-        self.assertEqual(self.store.results("demo")[1],6)
+        self.assertEqual(self.store.results("demo")[1],12)
         m.start("demo",True)
         for _ in range(100):
             if m.snapshot()["next_scan"]:break
             time.sleep(.01)
         self.assertIsNotNone(m.snapshot()["next_scan"])
         m.halt();m.worker.join(3);self.assertFalse(m.snapshot()["running"])
-        self.assertEqual(self.store.results("demo")[1],6)
+        self.assertEqual(self.store.results("demo")[1],12)
     def test_live_refused_without_credentials(self):
         with self.assertRaises(ValueError): isw.Monitor(self.store).start("live",False)
     def test_csv_injection_protection(self):
@@ -99,8 +99,63 @@ class AppTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):call("/api/preferences",{"keywords":["x"]},origin="https://evil.example")
             with self.assertRaises(urllib.error.HTTPError):call("/api/state?mode=demo",host="evil.example")
             call("/api/run",{"mode":"demo","continuous":False});m.worker.join(3)
-            self.assertEqual(call("/api/state?mode=demo")["total"],6)
+            self.assertEqual(call("/api/state?mode=demo")["total"],12)
             call("/api/shutdown",{})
         finally:
             server.shutdown();server.server_close();thread.join(2)
+    def test_multilingual_all_platforms(self):
+        terms=["public safety","जन सुरक्षा","জননিরাপত্তা","জনসুৰক্ষা"]
+        entries=[
+            "Police report: public safety bulletin",
+            "पुलिस की जन सुरक्षा सूचना",
+            "পুলিশ জননিরাপত্তা নিয়ে সংবাদ প্রকাশ করেছে।",
+            "আৰক্ষীৰ জনসুৰক্ষা সম্পৰ্কীয় বাতৰি।",
+        ]
+        for platform in isw.PLATFORMS:
+            for i,text in enumerate(entries):
+                self.assertTrue(self.store.add(platform,"test-"+str(i),text,terms,isw.now(),"live"))
+        self.assertEqual(self.store.results("live")[1],12)
+    def test_indic_normalization_and_redaction(self):
+        self.assertEqual(isw.match_terms("পুলিশ জননিরাপত্তা",["জননিরাপত্তা"]),["জননিরাপত্তা"])
+        self.assertEqual(isw.match_terms("আৰক্ষীৰ জনসু\u200dৰক্ষা",["জনসুৰক্ষা"]),["জনসুৰক্ষা"])
+        self.assertEqual(isw.match_terms("पुलिस जन  सुरक्षा",["जन सुरक्षा"]),["जन सुरक्षा"])
+        self.assertIsNone(isw.safe_excerpt("পুলিশ সংবাদ। বিক্রির জন্য, দাম: ১০০"))
+        self.assertIsNone(isw.safe_excerpt("আৰক্ষীৰ বাতৰি। বিক্ৰীৰ বাবে"))
+        self.assertNotIn("example.com",isw.safe_excerpt("পুলিশ নিরাপত্তা সংবাদ https://example.com/a"))
+    def test_mock_x_aggregate_counts(self):
+        calls=[]
+        def mock_http(url,params,token):
+            calls.append((url,params,token))
+            return {"data":[{"post_count":5},{"post_count":7}],"meta":{"total_post_count":12}}
+        terms=["public safety","जन सुरक्षा","জননিরাপত্তা","জনসুৰক্ষা"]
+        rows=list(isw.x_topic_counts(terms,"mock-token",threading.Event(),mock_http))
+        self.assertEqual([r["count"] for r in rows],[12]*4)
+        self.assertEqual([r["keyword"] for r in rows],terms)
+        for url,params,token in calls:
+            self.assertEqual(url,"https://api.x.com/2/tweets/counts/recent")
+            self.assertEqual(params["granularity"],"day")
+            self.assertNotIn("from:",params["query"])
+            self.assertEqual(token,"mock-token")
+        with self.assertRaises(ValueError):
+            isw.topic_terms(["@person"])
+        with self.assertRaises(ValueError):
+            isw.topic_terms(["1234567890"])
+        with self.assertRaises(ValueError):
+            isw.topic_terms(["x"]*11)
+    def test_aggregate_mode_token_only_and_no_post_storage(self):
+        from unittest.mock import patch
+        self.store.save_connector("X",{"token":"mock-token","sources":[],"authorized":True})
+        self.store.save_preferences({"keywords":["জননিরাপত্তা","জনসুৰক্ষা"]})
+        m=isw.Monitor(self.store)
+        with patch("isw.x_topic_counts",return_value=iter([{"keyword":"জননিরাপত্তা","count":8},{"keyword":"জনসুৰক্ষা","count":11}])):
+            m.start("topic",False);m.worker.join(3)
+        self.assertFalse(m.snapshot()["running"])
+        self.assertEqual(len(self.store.topic_summary()["items"]),2)
+        self.assertEqual(self.store.results("live")[1],0)
+        self.assertEqual(self.store.results("demo")[1],0)
+    def test_incomplete_aggregate_does_not_produce_total(self):
+        def mock_http(url,params,token):
+            return {"data":[{"post_count":1}],"meta":{"next_token":"abc","total_post_count":1}}
+        with self.assertRaises(isw.APIError):
+            list(isw.x_topic_counts(["public safety"],"mock",threading.Event(),mock_http))
 if __name__=="__main__": unittest.main(verbosity=2)

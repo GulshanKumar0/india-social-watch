@@ -7,9 +7,9 @@ from pathlib import Path
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PLATFORMS = ("Facebook", "X", "Telegram")
-DEFAULT_TERMS = ["illegal weapon", "desi katta", "अवैध हथियार", "कट्टा"]
+DEFAULT_TERMS = ["illegal weapon", "desi katta", "अवैध हथियार", "कट्टा", "অবৈধ অস্ত্র", "অবৈধ অস্ত্ৰ"]
 DEFAULT_CONFIG = {
     "keywords": DEFAULT_TERMS, "platforms": list(PLATFORMS),
     "interval": 15, "retention": 30,
@@ -23,14 +23,23 @@ SAMPLE_POSTS = [
     ("X", "s4", "उदाहरण जन सुरक्षा सूचना: कट्टा मिलने की खबर की जांच चल रही है।"),
     ("Facebook", "s5", "Illustrative awareness post: report suspected illegal weapon activity to the appropriate authorities."),
     ("Telegram", "s6", "Illustrative community bulletin: prevention of illegal weapon possession and safe reporting."),
+    ("Facebook", "s7", "নমুনা সংবাদ: পুলিশ অবৈধ অস্ত্র উদ্ধারের তথ্য জানিয়েছে।"),
+    ("X", "s8", "নমুনা জননিরাপত্তা প্রতিবেদন: অবৈধ অস্ত্র নিয়ে তদন্ত চলছে।"),
+    ("Telegram", "s9", "নমুনা সতর্কতা: অবৈধ অস্ত্র সম্পর্কে পুলিশকে জানান।"),
+    ("Facebook", "s10", "নমুনা বাতৰি: আৰক্ষীয়ে অবৈধ অস্ত্ৰ উদ্ধাৰৰ তথ্য প্ৰকাশ কৰিছে।"),
+    ("X", "s11", "নমুনা জনসুৰক্ষা প্ৰতিবেদন: অবৈধ অস্ত্ৰ সন্দৰ্ভত তদন্ত চলি আছে।"),
+    ("Telegram", "s12", "নমুনা সতৰ্কবাণী: অবৈধ অস্ত্ৰৰ বিষয়ে আৰক্ষীক জনাওক।"),
 ]
 
 def now():
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+def normalized_text(v):
+    # Remove invisible format controls without splitting Indic conjuncts.
+    return "".join(c for c in unicodedata.normalize("NFKC", str(v or "")) if unicodedata.category(c) != "Cf")
 def norm(v):
-    return unicodedata.normalize("NFKC", str(v)).casefold()
+    return " ".join(normalized_text(v).casefold().split())
 def clean_text(v, max_len=3000):
-    return " ".join("".join(c if c.isprintable() else " " for c in str(v or "")).split())[:max_len]
+    return " ".join("".join(c if c.isprintable() else " " for c in normalized_text(v)).split())[:max_len]
 def keywords_from(value):
     if not isinstance(value, list):
         raise ValueError("Keywords must be a list.")
@@ -51,8 +60,8 @@ def match_terms(text, terms):
 
 # Keep results focused on public-safety reporting. Avoid retaining direct
 # transaction offers, contact details, identifiers, payment handles or links.
-SOLICITATION = re.compile(r"\b(?:for\s+sale|dm\s+(?:me|for|us)|inbox\s+(?:me|for|us)|buy\s+now|order\s+now|contact\s+for|price\s*[:=]|delivery\s+(?:available|charges?)|cash\s+on\s+delivery|whatsapp\s*(?:me|us|at|on)|selling\s+now|seller\s+contact)\b|(?:बेचने\s+के\s+लिए|खरीदने\s+के\s+लिए|ऑर्डर\s+करें|कीमत\s*[:=])", re.I)
-REPORT_CONTEXT = re.compile(r"\b(?:police|public\s+safety|seiz(?:e|ed|ure)|recover(?:ed|y)|arrest(?:ed|s)?|investigat(?:ion|ed|ing)|bulletin|report(?:ed|s|ing)?|news|awareness|authorit(?:y|ies)|court|law\s+enforcement|prevention|alert|advisory)\b|(?:पुलिस|बरामद|गिरफ्तार|समाचार|सूचना|जांच|सुरक्षा|न्यायालय|रिपोर्ट)", re.I)
+SOLICITATION = re.compile(r"\b(?:for\s+sale|dm\s+(?:me|for|us)|inbox\s+(?:me|for|us)|buy\s+now|order\s+now|contact\s+for|price\s*[:=]|delivery\s+(?:available|charges?)|cash\s+on\s+delivery|whatsapp\s*(?:me|us|at|on)|selling\s+now|seller\s+contact)\b|(?:बेचने\s+के\s+लिए|खरीदने\s+के\s+लिए|ऑर्डर\s+करें|कीमत\s*[:=]|বিক্রির\s+জন্য|কিনতে\s+চাই|অর্ডার\s+করুন|দাম\s*[:=]|বিক্ৰীৰ\s+বাবে|কিনিব\s+বিচাৰে|অৰ্ডাৰ\s+কৰক|মূল্য\s*[:=])", re.I)
+REPORT_CONTEXT = re.compile(r"\b(?:police|public\s+safety|seiz(?:e|ed|ure)|recover(?:ed|y)|arrest(?:ed|s)?|investigat(?:ion|ed|ing)|bulletin|report(?:ed|s|ing)?|news|awareness|authorit(?:y|ies)|court|law\s+enforcement|prevention|alert|advisory)\b|(?:पुलिस|बरामद|गिरफ्तार|समाचार|सूचना|जांच|सुरक्षा|न्यायालय|रिपोर्ट|পুলিশ|সংবাদ|প্রতিবেদন|উদ্ধার|গ্রেপ্তার|তদন্ত|নিরাপত্তা|সতর্কতা|আদালত|আৰক্ষী|বাতৰি|প্ৰতিবেদন|উদ্ধাৰ|গ্ৰেপ্তাৰ|তদন্ত|সুৰক্ষা|সতৰ্কবাণী|আদালত)", re.I)
 URL_PATTERN = re.compile(r"https?://\S+|www\.\S+|(?:t\.me|wa\.me|bit\.ly|x\.com|facebook\.com)/\S+", re.I)
 EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
 HANDLE_PATTERN = re.compile(r"(?<!\w)@[\w.]{2,}")
@@ -233,6 +242,18 @@ class Store:
             rows=c.execute("SELECT * FROM results WHERE mode=? ORDER BY collected DESC,published DESC LIMIT 1000",(mode,)).fetchall()
             total=c.execute("SELECT count(*) FROM results WHERE mode=?",(mode,)).fetchone()[0]
         return [dict(row,terms=json.loads(row["terms"]),reviewed=bool(row["reviewed"])) for row in rows],total
+    def topic_summary(self):
+        data=self.get("topic_summary",{"items":[],"as_of":None})
+        as_of=data.get("as_of")
+        if as_of:
+            try:
+                cutoff=dt.datetime.now(dt.timezone.utc)-dt.timedelta(days=self.config()["retention"])
+                if dt.datetime.fromisoformat(as_of) < cutoff:
+                    data={"items":[],"as_of":None}
+                    self.set("topic_summary",data)
+            except (ValueError,TypeError):
+                data={"items":[],"as_of":None}
+        return data
     def review(self, id, reviewed):
         if not isinstance(id,str) or not re.fullmatch(r"[a-f0-9]{64}",id):
             raise ValueError("Invalid result.")
@@ -247,7 +268,7 @@ class APIError(Exception): pass
 
 def get_json(url, params, token=None):
     if params: url += "?" + urllib.parse.urlencode(params)
-    hdr={"Accept":"application/json","User-Agent":"IndiaSocialWatch/1.0"}
+    hdr={"Accept":"application/json","User-Agent":"IndiaSocialWatch/1.1"}
     if token: hdr["Authorization"]="Bearer "+token
     req=urllib.request.Request(url,headers=hdr,method="GET")
     try:
@@ -316,6 +337,42 @@ def telegram_posts(conn,token,stop,store,http=get_json):
         yield f"{chat['id']}:{p['message_id']}",text,published
     if not stop.is_set() and high>offset: store.set(key,high)
 
+def topic_terms(terms):
+    # Ordinary topic phrases only: no handles, URLs, phone numbers, query operators or IDs.
+    if not terms or len(terms)>10:
+        raise ValueError("Topic trends use 1–10 keywords per scan.")
+    for term in terms:
+        if not term or len(term)>100 or not all(
+            c.isspace() or c in "-‐‑" or unicodedata.category(c).startswith(("L","M"))
+            for c in term):
+            raise ValueError("Topic trends accept ordinary words and phrases only, not account handles, identifiers or query operators.")
+    return terms
+
+def x_topic_counts(terms, token, stop, http=get_json):
+    topics=topic_terms(terms)
+    for term in topics:
+        if stop.is_set(): return
+        # Count endpoint returns totals only; never request or persist posts/users.
+        query='"'+term+'" -is:retweet'
+        data=http("https://api.x.com/2/tweets/counts/recent",
+                  {"query":query,"granularity":"day"},token)
+        inspect_response(data)
+        if data.get("errors"):
+            raise APIError("X returned an incomplete topic count.")
+        meta=data.get("meta") or {}
+        if meta.get("next_token") or meta.get("pagination_token"):
+            raise APIError("X returned a paginated count; this incomplete total was not saved.")
+        value=meta.get("total_post_count",meta.get("total_tweet_count"))
+        if value is None:
+            buckets=data.get("data")
+            if not isinstance(buckets,list): raise APIError("Unexpected count response.")
+            counts=[b.get("post_count",b.get("tweet_count")) for b in buckets if isinstance(b,dict)]
+            if len(counts)!=len(buckets) or not all(type(v) is int and v>=0 for v in counts):
+                raise APIError("Unexpected count response.")
+            value=sum(counts)
+        if type(value) is not int or value<0: raise APIError("Unexpected count response.")
+        yield {"keyword":term,"count":value}
+
 class Monitor:
     def __init__(self,store):
         self.store=store
@@ -332,10 +389,14 @@ class Monitor:
     def health(self,p,status,detail):
         with self.lock: self.state["health"][p]={"status":status,"detail":detail}
     def start(self,mode,continuous):
-        if mode not in ("demo","live"): raise ValueError("Invalid scan mode.")
+        if mode not in ("demo","live","topic"): raise ValueError("Invalid scan mode.")
         cfg=self.store.config()
-        if not cfg["keywords"] or not cfg["platforms"]:
+        if not cfg["keywords"] or (mode!="topic" and not cfg["platforms"]):
             raise ValueError("Choose at least one keyword and platform.")
+        if mode=="topic":
+            topic_terms(cfg["keywords"])
+            if not self.store.vault.get("X"):
+                raise ValueError("Configure the X bearer token for topic trends; no handles are needed.")
         if mode=="live" and not any(cfg["connectors"][p]["sources"] and self.store.vault.get(p) for p in cfg["platforms"]):
             raise ValueError("Configure at least one permitted platform with sources and API token.")
         with self.lock:
@@ -356,6 +417,23 @@ class Monitor:
                         if p in cfg["platforms"]:
                             total+=self.store.add(p,id,text,cfg["keywords"],now(),mode)
                     scanned=len(cfg["platforms"])
+                elif mode=="topic":
+                    scanned=1
+                    token=self.store.vault.get("X")
+                    try:
+                        if not token: raise APIError("X token is not configured.")
+                        self.health("X","Scanning","Counting recent topic matches; no post or user records collected.")
+                        items=list(x_topic_counts(cfg["keywords"],token,self.stop))
+                        if not self.stop.is_set():
+                            self.store.set("topic_summary",{"items":items,"as_of":now()})
+                            total=len(items)
+                            self.health("X","OK","Aggregate topic counts received.")
+                        else:
+                            self.health("X","Stopped","Count scan interrupted; previous complete snapshot retained.")
+                    except (APIError,ValueError) as exc:
+                        failures+=1;self.health("X","Error",str(exc))
+                    except Exception:
+                        failures+=1;self.health("X","Error","Unexpected aggregate count response.")
                 else:
                     for p in cfg["platforms"]:
                         if self.stop.is_set(): break
@@ -414,7 +492,7 @@ def make_server(store,monitor,port=8766):
     from ui import HTML
     nonce=secrets.token_urlsafe(32)
     class Handler(BaseHTTPRequestHandler):
-        server_version="IndiaSocialWatch/1.0"
+        server_version="IndiaSocialWatch/1.1"
         sys_version=""
         def log_message(self,*args): pass
         def send_bytes(self,status,data,ctype,extra=None):
@@ -449,9 +527,10 @@ def make_server(store,monitor,port=8766):
             elif path.path=="/api/state":
                 mode=urllib.parse.parse_qs(path.query).get("mode",["demo"])[0]
                 try:
-                    rows,total=store.results(mode)
+                    rows,total=store.results(mode) if mode!="topic" else ([],0)
                     self.js(200,{"config":store.public_config(),"monitor":monitor.snapshot(),"results":rows,
-                                 "total":total,"version":VERSION,"windows_vault":sys.platform=="win32"})
+                                 "total":total,"topic_summary":store.topic_summary() if mode=="topic" else None,
+                                 "version":VERSION,"windows_vault":sys.platform=="win32"})
                 except ValueError as e: self.js(400,{"error":str(e)})
             else: self.js(404,{"error":"Not found."})
         def do_POST(self):
@@ -473,6 +552,14 @@ def make_server(store,monitor,port=8766):
                 elif path=="/api/stop": monitor.halt()
                 elif path=="/api/review": store.review(data.get("id"),data.get("reviewed"))
                 elif path=="/api/export":
+                    if data.get("mode")=="topic":
+                        summary=store.topic_summary()
+                        out=io.StringIO(newline="");w=csv.writer(out)
+                        w.writerow(["keyword","recent_7_day_post_count_excluding_retweets","as_of_utc"])
+                        for item in summary["items"]:
+                            k=item["keyword"];w.writerow(["'"+k if k.lstrip().startswith(("=","+","-","@")) else k,item["count"],summary["as_of"]])
+                        return self.send_bytes(200,out.getvalue().encode("utf-8-sig"),
+                                           "text/csv; charset=utf-8",{"Content-Disposition":"attachment; filename=india-social-watch-topic-counts.csv"})
                     rows,_=store.results(data.get("mode"))
                     ids=data.get("ids")
                     if not isinstance(ids,list) or len(ids)>1000: raise ValueError("Invalid export selection.")
